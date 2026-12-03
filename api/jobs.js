@@ -1,31 +1,61 @@
+
 export default async function handler(req, res) {
-  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
-  const { JOBS_API_URL, JOBS_API_KEY, JOBS_API_HOST } = process.env;
-  if (!JOBS_API_URL || !JOBS_API_KEY) return res.status(200).json({ source: 'demo', jobs: [] });
+  if (req.method !== 'GET') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const key = process.env.HEADCOUNTLABS_API_KEY;
+
+  if (!key) {
+    return res.status(500).json({ error: 'API key missing' });
+  }
+
   try {
-    const headers = { 'X-RapidAPI-Key': JOBS_API_KEY };
-    if (JOBS_API_HOST) headers['X-RapidAPI-Host'] = JOBS_API_HOST;
-    const response = await fetch(JOBS_API_URL, { headers });
-    if (!response.ok) return res.status(response.status).json({ error: 'تعذر جلب الوظائف من المصدر' });
+    const response = await fetch(
+      'https://api.headcountlabs.com/v1/jobs?country=SA&currentness=current&limit=50',
+      {
+        headers: {
+          Authorization: `Bearer ${key}`
+        }
+      }
+    );
+
     const payload = await response.json();
-    const rows = Array.isArray(payload) ? payload : (payload.jobs || payload.data || payload.results || []);
+
+    if (!response.ok) {
+      return res.status(response.status).json(payload);
+    }
+
+    const rows = Array.isArray(payload.data) ? payload.data : [];
+
     const jobs = rows.map((j, i) => ({
-      id: j.id || j.job_id || i + 1,
-      title: j.title || j.job_title || 'وظيفة شاغرة',
-      company: j.company || j.company_name || 'جهة توظيف',
-      city: j.city || j.location || 'غير محدد',
-      type: j.job_type || j.employment_type || 'دوام كامل',
-      level: j.experience || 'غير محدد',
-      salary: j.salary || 'يحدد لاحقًا',
-      category: j.category || 'أخرى',
-      posted: j.posted_at || j.date_posted || 'حديثًا',
-      tag: 'فرصة وظيفية', color: 'mint',
-      description: j.description || j.job_description || '',
-      url: j.url || j.apply_url || j.job_url || ''
+      id: j.job_id || i + 1,
+      title: j.title || 'وظيفة شاغرة',
+      company: j.employer_name || j.company?.name || 'جهة توظيف',
+      city: Array.isArray(j.locations)
+        ? j.locations.map(x => x.city || x.name || '').filter(Boolean).join('، ')
+        : 'السعودية',
+      type: j.employment_type || 'غير محدد',
+      level: 'غير محدد',
+      salary: 'يحدد لاحقًا',
+      category: 'أخرى',
+      posted: j.job_updated_at || 'حديثًا',
+      tag: 'فرصة وظيفية',
+      color: 'mint',
+      description: j.description || '',
+      url: j.postings?.[0]?.url || ''
     }));
-    return res.status(200).json({ source: 'api', jobs, rawCount: rows.length });
+
+    return res.status(200).json({
+      source: 'headcountlabs',
+      jobs,
+      rawCount: rows.length
+    });
   } catch (error) {
-    console.error('Jobs API error:', error);
-    return res.status(500).json({ error: 'حدث خطأ أثناء الاتصال بمصدر الوظائف' });
+    console.error(error);
+    return res.status(500).json({
+      error: 'تعذر الاتصال بمصدر الوظائف'
+    });
   }
 }
+
