@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Search, MapPin, BriefcaseBusiness, Bookmark, Clock3, SlidersHorizontal, ArrowUpLeft, Menu, X, Sparkles, ChevronDown, Building2, CircleUserRound, Heart, ExternalLink, CheckCircle2 } from 'lucide-react';
-
+import { supabase } from './supabase';
 const demoJobs = [
  {id:1,title:'أخصائي تسويق رقمي',company:'شركة نمو الرقمية',city:'الرياض',type:'دوام كامل',level:'متوسط',salary:'8,000 – 11,000 ر.س',category:'التسويق',posted:'منذ ساعتين',tag:'مميز',color:'mint',description:'إدارة الحملات الرقمية، وتحليل الأداء، وتطوير المحتوى التسويقي عبر المنصات الرقمية.'},
  {id:2,title:'مصمم تجربة مستخدم UI/UX',company:'آفاق التقنية',city:'جدة',type:'عن بُعد',level:'مبتدئ',salary:'6,000 – 9,000 ر.س',category:'التصميم',posted:'منذ 5 ساعات',tag:'عن بُعد',color:'blue',description:'تصميم تجارب رقمية سهلة الاستخدام وإعداد النماذج الأولية والتعاون مع فريق المنتج.'},
@@ -12,11 +12,40 @@ const demoJobs = [
 const categories=['الكل','تقنية المعلومات','التسويق','التصميم','الموارد البشرية'];
 export default function App(){
  const [query,setQuery]=useState(''); const [city,setCity]=useState('كل المدن'); const [category,setCategory]=useState('الكل'); const [kind,setKind]=useState('كل أنواع العمل'); const [saved,setSaved]=useState([]); const [selected,setSelected]=useState(null); const [showSaved,setShowSaved]=useState(false); const [mobileMenu,setMobileMenu]=useState(false); const [jobs,setJobs]=useState(demoJobs); const [loading,setLoading]=useState(false); const [notice,setNotice]=useState('');
+ const [showAuth,setShowAuth]=useState(false);
+const [authEmail,setAuthEmail]=useState('');
+const [authPassword,setAuthPassword]=useState('');
+const [authMode,setAuthMode]=useState('login');
  const filtered=useMemo(()=>jobs.filter(j=>(!showSaved||saved.includes(j.id))&&(category==='الكل'||j.category===category)&&(city==='كل المدن'||j.city===city)&&(kind==='كل أنواع العمل'||j.type===kind)&&(`${j.title} ${j.company} ${j.city} ${j.category}`).toLowerCase().includes(query.toLowerCase())),[jobs,query,city,category,kind,saved,showSaved]);
  async function refreshJobs(){setLoading(true);setNotice('');try{const r=await fetch(`${import.meta.env.VITE_API_URL||''}/api/jobs`);if(!r.ok)throw new Error('تعذر جلب الوظائف');const data=await r.json();if(Array.isArray(data.jobs)&&data.jobs.length){setJobs(data.jobs);setNotice('تم تحديث الوظائف من المصدر المتصل.');}else setNotice('لم يُرجع المصدر وظائف؛ نعرض بيانات توضيحية حاليًا.');}catch{setNotice('نعرض بيانات تجريبية حاليًا. أضيفي إعدادات Jobs API لتفعيل الوظائف الفعلية.');}finally{setLoading(false)}}
- function toggleSave(id){setSaved(s=>s.includes(id)?s.filter(x=>x!==id):[...s,id]);}
+ function toggleSave(id)async function handleAuth(e) {
+  e.preventDefault();
+  if (!supabase) {
+    setNotice('تعذر الاتصال بقاعدة البيانات.');
+    return;
+  }
+
+  const { error } = authMode === 'signup'
+    ? await supabase.auth.signUp({
+        email: authEmail,
+        password: authPassword
+      })
+    : await supabase.auth.signInWithPassword({
+        email: authEmail,
+        password: authPassword
+      });
+
+  if (error) {
+    setNotice(error.message);
+  } else {
+    setNotice(authMode === 'signup'
+      ? 'تم إنشاء الحساب، تحققي من بريدك الإلكتروني.'
+      : 'تم تسجيل الدخول بنجاح.');
+    setShowAuth(false);
+  }
+}{setSaved(s=>s.includes(id)?s.filter(x=>x!==id):[...s,id]);}
  return <div className="app-shell">
-  <header className="topbar"><a className="brand" href="#home"><span className="brand-mark">ا</span><span>انطلاقة<small>بدايتك نحو الفرصة</small></span></a><nav className={mobileMenu?'nav open':'nav'}><a className="active" href="#jobs" onClick={()=>setMobileMenu(false)}>استكشف الوظائف</a><a href="#how" onClick={()=>setMobileMenu(false)}>كيف تعمل المنصة</a><a href="#about" onClick={()=>setMobileMenu(false)}>عن انطلاقة</a></nav><div className="header-actions"><button className="saved-link" onClick={()=>setShowSaved(!showSaved)}><Bookmark size={17}/><span>المحفوظات</span><b>{saved.length}</b></button><button className="login-btn" onClick={()=>setNotice('سيتم تفعيل تسجيل الدخول بعد ربط مشروع Supabase.')}>تسجيل الدخول</button><button className="menu-btn" onClick={()=>setMobileMenu(!mobileMenu)} aria-label="القائمة">{mobileMenu?<X/>:<Menu/>}</button></div></header>
+  <header className="topbar"><a className="brand" href="#home"><span className="brand-mark">ا</span><span>انطلاقة<small>بدايتك نحو الفرصة</small></span></a><nav className={mobileMenu?'nav open':'nav'}><a className="active" href="#jobs" onClick={()=>setMobileMenu(false)}>استكشف الوظائف</a><a href="#how" onClick={()=>setMobileMenu(false)}>كيف تعمل المنصة</a><a href="#about" onClick={()=>setMobileMenu(false)}>عن انطلاقة</a></nav><div className="header-actions"><button className="saved-link" onClick={()=>setShowSaved(!showSaved)}><Bookmark size={17}/><span>المحفوظات</span><b>{saved.length}</b></button><button className="login-btn" onClick={()=>setShowAuth(true)}>تسجيل الدخول</button>><button className="menu-btn" onClick={()=>setMobileMenu(!mobileMenu)} aria-label="القائمة">{mobileMenu?<X/>:<Menu/>}</button></div></header>
   <main id="home"><section className="hero"><div className="hero-content"><div className="eyebrow"><Sparkles size={15}/> مستقبلك المهني أقرب مما تتخيل</div><h1>الفرصة المناسبة<br/><span>تبدأ من هنا.</span></h1><p>اكتشف آلاف الفرص الوظيفية، وابحث بذكاء عن الوظيفة التي تناسب طموحك ومهاراتك.</p><div className="hero-stats"><div><strong>+١,٢٠٠</strong><span>فرصة وظيفية</span></div><i/><div><strong>+٣٥٠</strong><span>جهة توظيف</span></div><i/><div><strong>كل يوم</strong><span>فرص جديدة</span></div></div></div><div className="hero-art"><div className="art-orbit orbit-one"/><div className="art-orbit orbit-two"/><div className="art-card"><div className="art-card-top"><span className="tiny-logo">ا</span><span className="live-dot">● فرص جديدة</span></div><div className="art-person"><div className="person-head"/><div className="person-body"/></div><div className="art-lines"><b/><i/><i/></div><div className="art-pill">مستقبلك المهني ✨</div></div><div className="float-note note-one"><span>✓</span> فرصة تناسبك</div><div className="float-note note-two"><BriefcaseBusiness size={17}/> +١٢٠ وظيفة جديدة</div></div></section>
   <section className="search-panel" id="jobs"><div className="search-heading"><div><span className="section-kicker">ابدأ رحلتك</span><h2>ابحث عن وظيفتك القادمة</h2></div><span className="search-hint">ابحث بالكلمة المفتاحية أو المسمى الوظيفي</span></div><form className="search-form" onSubmit={e=>e.preventDefault()}><label className="search-input"><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="المسمى الوظيفي، المهارة أو الشركة..."/></label><label className="select-wrap"><MapPin/><select value={city} onChange={e=>setCity(e.target.value)}><option>كل المدن</option><option>الرياض</option><option>جدة</option><option>الدمام</option><option>مكة المكرمة</option></select><ChevronDown size={15}/></label><button className="search-btn"><Search size={18}/> ابحث عن وظيفة</button></form></section>
   <section className="jobs-section"><div className="jobs-title"><div><span className="section-kicker">فرص تستحق اكتشافك</span><h2>{showSaved?'وظائفك المحفوظة':'أحدث الوظائف'}</h2><p>نتائج مختارة لتكون خطوتك المهنية التالية.</p></div><button className="refresh-btn" onClick={refreshJobs}><span className={loading?'spin':''}>↻</span> {loading?'جارٍ التحديث':'تحديث الوظائف'}</button></div>
@@ -29,6 +58,19 @@ export default function App(){
   <section className="how-section" id="how"><div className="how-intro"><span className="section-kicker">بكل بساطة</span><h2>خطوات قليلة،<br/>وفرص كثيرة.</h2><p>صممنا تجربتك لتصل إلى الفرصة المناسبة دون تعقيد.</p></div><div className="steps"><div className="step"><span>01</span><Search/><h3>ابحث بذكاء</h3><p>اكتب المسمى أو المهارة وحدد المدينة والمجال.</p></div><div className="step"><span>02</span><SlidersHorizontal/><h3>اكتشف واختر</h3><p>قارن الفرص وتعرّف على التفاصيل والمتطلبات.</p></div><div className="step"><span>03</span><ArrowUpLeft/><h3>ابدأ التقديم</h3><p>انتقل إلى جهة التوظيف وابدأ خطوتك القادمة.</p></div></div></section>
   <section className="cta" id="about"><div><span>مستقبلك يستحق البداية</span><h2>لا تنتظر الفرصة، ابحث عنها.</h2><p>انطلاقة تجمع لك الفرص في مكان واحد.</p></div><a href="#jobs">اكتشف الوظائف <ArrowUpLeft size={17}/></a></section></main>
   <footer><a className="brand footer-brand" href="#home"><span className="brand-mark">ا</span><span>انطلاقة<small>بدايتك نحو الفرصة</small></span></a><span>© 2026 انطلاقة. جميع الحقوق محفوظة.</span><span className="footer-note">منصة لاكتشاف الفرص المهنية</span></footer>
-  {selected&&<div className="modal-backdrop" onClick={()=>setSelected(null)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setSelected(null)}><X/></button><div className="company-icon mint">{selected.company.slice(0,1)}</div><span className="section-kicker">تفاصيل الوظيفة</span><h2>{selected.title}</h2><p className="company-name"><Building2 size={16}/>{selected.company}</p><div className="modal-facts"><span><MapPin/>{selected.city}</span><span><BriefcaseBusiness/>{selected.type}</span><span><CircleUserRound/>{selected.level}</span></div><h4>عن الوظيفة</h4><p>{selected.description}</p><div className="modal-salary"><small>الراتب الشهري</small><strong>{selected.salary}</strong></div><div className="modal-actions"><button className="search-btn" onClick={()=>setNotice('رابط التقديم سيظهر عند تفعيل مصدر الوظائف الفعلي.')}>التقديم على الوظيفة <ExternalLink size={16}/></button><button className="outline-btn" onClick={()=>toggleSave(selected.id)}><Bookmark size={16}/> {saved.includes(selected.id)?'إزالة من المحفوظات':'حفظ الوظيفة'}</button></div></div></div>}
+{showAuth&&<div className="modal-backdrop" onClick={()=>setShowAuth(false)}>
+<div className="modal" onClick={e=>e.stopPropagation()}>
+<button className="modal-close" onClick={()=>setShowAuth(false)}>×</button>
+<h2>{authMode==='login'?'تسجيل الدخول':'إنشاء حساب'}</h2>
+<form onSubmit={handleAuth}>
+<input type="email" placeholder="البريد الإلكتروني" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} required />
+<input type="password" placeholder="كلمة المرور" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} required minLength={6}/>
+<button className="search-btn" type="submit">{authMode==='login'?'دخول':'إنشاء حساب'}</button>
+</form>
+<button className="outline-btn" onClick={()=>setAuthMode(authMode==='login'?'signup':'login')}>
+{authMode==='login'?'إنشاء حساب جديد':'لدي حساب بالفعل'}
+</button>
+</div>
+</div>}  {selected&&<div className="modal-backdrop" onClick={()=>setSelected(null)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setSelected(null)}><X/></button><div className="company-icon mint">{selected.company.slice(0,1)}</div><span className="section-kicker">تفاصيل الوظيفة</span><h2>{selected.title}</h2><p className="company-name"><Building2 size={16}/>{selected.company}</p><div className="modal-facts"><span><MapPin/>{selected.city}</span><span><BriefcaseBusiness/>{selected.type}</span><span><CircleUserRound/>{selected.level}</span></div><h4>عن الوظيفة</h4><p>{selected.description}</p><div className="modal-salary"><small>الراتب الشهري</small><strong>{selected.salary}</strong></div><div className="modal-actions"><button className="search-btn" onClick={()=>setNotice('رابط التقديم سيظهر عند تفعيل مصدر الوظائف الفعلي.')}>التقديم على الوظيفة <ExternalLink size={16}/></button><button className="outline-btn" onClick={()=>toggleSave(selected.id)}><Bookmark size={16}/> {saved.includes(selected.id)?'إزالة من المحفوظات':'حفظ الوظيفة'}</button></div></div></div>}
  </div>
 }
